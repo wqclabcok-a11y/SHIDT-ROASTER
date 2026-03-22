@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShiftReg — Employee Shift Register</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117; --surface: #181c26; --surface2: #1f2436; --border: #2a3148;
+    --accent: #3b82f6; --accent2: #22d3ee; --success: #10b981; --warn: #f59e0b;
+    --danger: #ef4444; --text: #e2e8f0; --text2: #94a3b8; --text3: #4a5568;
+  }
+  body { font-family: 'IBM Plex Sans', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; font-size: 14px; }
+  .app-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; align-items: center; gap: 16px; height: 56px; position: sticky; top: 0; z-index: 100; }
+  .app-logo { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; color: var(--accent2); letter-spacing: 2px; text-transform: uppercase; }
+  .app-title { font-size: 14px; font-weight: 500; color: var(--text2); }
+  .header-spacer { flex: 1; }
+  .badge { font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 3px 10px; border-radius: 4px; background: var(--surface2); border: 1px solid var(--border); color: var(--text2); }
+  .sync-badge { font-size: 11px; padding: 3px 10px; border-radius: 4px; display: flex; align-items: center; gap: 6px; font-family: 'IBM Plex Mono', monospace; }
+  .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text3); transition: background 0.3s; }
+  .sync-dot.live { background: var(--success); box-shadow: 0 0 6px var(--success); animation: pulse 2s infinite; }
+  .sync-dot.saving { background: var(--warn); }
+  .sync-dot.error { background: var(--danger); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--surface); padding: 0 24px; overflow-x: auto; }
+  .tab { padding: 14px 18px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text2); border-bottom: 2px solid transparent; transition: all 0.2s; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-count { background: var(--accent); color: #fff; font-family: 'IBM Plex Mono', monospace; font-size: 10px; padding: 1px 6px; border-radius: 10px; min-width: 18px; text-align: center; }
+  .main { padding: 24px; max-width: 1200px; margin: 0 auto; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 20px; }
+  .card-header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--surface2); }
+  .card-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text2); }
+  .card-body { padding: 20px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media(max-width:700px){ .grid-2 { grid-template-columns: 1fr; } }
+  .form-row { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 12px; flex-wrap: wrap; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 100px; }
+  .form-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--text3); }
+  .form-input { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; color: var(--text); font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; transition: border-color 0.2s; width: 100%; }
+  .form-input:focus { outline: none; border-color: var(--accent); }
+  .form-input::placeholder { color: var(--text3); }
+  select.form-input { cursor: pointer; }
+  .btn { padding: 9px 16px; border-radius: 6px; border: none; cursor: pointer; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; font-weight: 500; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: #2563eb; }
+  .btn-success { background: var(--success); color: #fff; } .btn-success:hover { background: #059669; }
+  .btn-ghost { background: transparent; color: var(--text2); border: 1px solid var(--border); } .btn-ghost:hover { background: var(--surface2); color: var(--text); }
+  .btn-danger { background: transparent; color: var(--danger); border: 1px solid #ef444422; padding: 5px 10px; font-size: 12px; } .btn-danger:hover { background: #ef444422; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--text3); border-bottom: 1px solid var(--border); background: var(--surface2); white-space: nowrap; }
+  td { padding: 10px 14px; border-bottom: 1px solid #2a314844; font-size: 13px; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #1f243666; }
+  .emp-id { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--accent2); background: #22d3ee15; padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
+  .pill { font-family: 'IBM Plex Mono', monospace; font-size: 12px; padding: 3px 10px; border-radius: 4px; font-weight: 600; display: inline-block; white-space: nowrap; }
+  .date-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+  .date-display { font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 600; color: var(--text); background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 14px; min-width: 170px; }
+  .shift-sel { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; width: 100%; min-width: 155px; }
+  .shift-sel:focus { outline: none; border-color: var(--accent); }
+  .bulk-area { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--text); width: 100%; resize: vertical; min-height: 90px; }
+  .bulk-area:focus { outline: none; border-color: var(--accent); }
+  .bulk-area::placeholder { color: var(--text3); }
+  .export-hero { background: linear-gradient(135deg, var(--surface2), var(--surface)); border: 1px solid var(--border); border-radius: 8px; padding: 28px; text-align: center; margin-bottom: 20px; }
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--text3); font-size: 13px; line-height: 1.8; }
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface2); border: 1px solid var(--border); border-left: 3px solid var(--success); border-radius: 8px; padding: 12px 18px; font-size: 13px; color: var(--text); z-index: 1000; transform: translateY(100px); opacity: 0; transition: all 0.3s; max-width: 320px; }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.error { border-left-color: var(--danger); }
+  .hint { font-size: 12px; color: var(--text3); margin-bottom: 14px; line-height: 1.6; }
+  .range-row { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 16px; flex-wrap: wrap; justify-content: center; }
+  .loading-overlay { position:fixed;inset:0;background:#0f1117ee;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;gap:16px; }
+  .loading-spinner { width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg) } }
+  .loading-text { font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--text2); }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loading-overlay">
+  <div class="loading-spinner"></div>
+  <div class="loading-text" id="loading-text">Connecting to Firebase…</div>
+</div>
+
+<div class="app-header">
+  <div class="app-logo">ShiftReg</div>
+  <div style="width:1px;height:24px;background:var(--border)"></div>
+  <div class="app-title">Employee Shift Register</div>
+  <div class="header-spacer"></div>
+  <div class="sync-badge">
+    <div class="sync-dot" id="sync-dot"></div>
+    <span id="sync-label">Connecting…</span>
+  </div>
+  <div class="badge" id="hdr-date"></div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('register')" id="tab-register">📋 Daily Register</div>
+  <div class="tab" onclick="switchTab('employees')" id="tab-employees">👥 Employees <span class="tab-count" id="emp-count">0</span></div>
+  <div class="tab" onclick="switchTab('shifts')" id="tab-shifts">🔖 Shift Codes <span class="tab-count" id="shift-count">0</span></div>
+  <div class="tab" onclick="switchTab('export')" id="tab-export">📤 Export</div>
+</div>
+
+<div class="main">
+  <div id="pane-register">
+    <div class="date-nav">
+      <button class="btn btn-ghost btn-sm" onclick="changeDay(-1)">◀ Prev</button>
+      <input type="date" class="date-display" id="reg-date" onchange="onDateChange()">
+      <button class="btn btn-ghost btn-sm" onclick="changeDay(1)">Next ▶</button>
+      <button class="btn btn-ghost btn-sm" onclick="goToday()">Today</button>
+      <div style="flex:1"></div>
+      <span id="assigned-count" style="font-size:12px;color:var(--text3)"></span>
+      <button class="btn btn-success btn-sm" onclick="saveRegister()">💾 Save to Firebase</button>
+    </div>
+    <div id="register-table-wrap"></div>
+  </div>
+
+  <div id="pane-employees" style="display:none">
+    <div class="grid-2" style="margin-bottom:20px">
+      <div class="card" style="margin-bottom:0">
+        <div class="card-header"><span class="card-title">Add Employee</span></div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Employee ID</label><input class="form-input" id="inp-empid" placeholder="e.g. 161682"></div>
+            <div class="form-group"><label class="form-label">Full Name</label><input class="form-input" id="inp-empname" placeholder="e.g. JOHN DOE"></div>
+            <div class="form-group"><label class="form-label">Department</label><input class="form-input" id="inp-empdept" placeholder="Optional"></div>
+          </div>
+          <button class="btn btn-primary" onclick="addEmployee()">+ Add Employee</button>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:0">
+        <div class="card-header"><span class="card-title">Bulk Import</span></div>
+        <div class="card-body">
+          <p class="hint">One per line: <code style="color:var(--accent2)">ID, Name, Department</code></p>
+          <textarea class="bulk-area" id="bulk-emp-input" placeholder="161682, MEENU SEBASTIAN&#10;101650, BINEESH"></textarea>
+          <div style="margin-top:10px"><button class="btn btn-ghost" onclick="bulkImportEmployees()">📥 Import</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Employee Roster</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input class="form-input" style="max-width:200px;padding:6px 10px;font-size:12px" id="emp-search" placeholder="🔍 Search…" oninput="renderEmployeeTable()">
+          <button class="btn btn-danger btn-sm" onclick="clearAllEmployees()">Clear All</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr><th>#</th><th>Employee ID</th><th>Full Name</th><th>Department</th><th></th></tr></thead>
+        <tbody id="emp-tbody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <div id="pane-shifts" style="display:none">
+    <div class="grid-2" style="margin-bottom:20px">
+      <div class="card" style="margin-bottom:0">
+        <div class="card-header"><span class="card-title">Add Shift Code</span></div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Code</label><input class="form-input" id="inp-scode" placeholder="e.g. SH11" style="font-family:'IBM Plex Mono',monospace"></div>
+            <div class="form-group"><label class="form-label">Description</label><input class="form-input" id="inp-sdesc" placeholder="e.g. 8 AM – 5 PM"></div>
+            <div class="form-group"><label class="form-label">Color</label><input type="color" class="form-input" id="inp-scolor" value="#3b82f6" style="height:38px;padding:4px"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label class="form-label">Start Time</label><input type="time" class="form-input" id="inp-sstart"></div>
+            <div class="form-group"><label class="form-label">End Time</label><input type="time" class="form-input" id="inp-send"></div>
+          </div>
+          <button class="btn btn-primary" onclick="addShiftCode()">+ Add Shift Code</button>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:0">
+        <div class="card-header"><span class="card-title">Bulk Import</span></div>
+        <div class="card-body">
+          <p class="hint">One per line: <code style="color:var(--accent2)">CODE, Description, Start, End</code></p>
+          <textarea class="bulk-area" id="bulk-shift-input" placeholder="SH11, 8 AM – 5 PM, 08:00, 17:00&#10;WOFF, Week Off"></textarea>
+          <div style="margin-top:10px"><button class="btn btn-ghost" onclick="bulkImportShifts()">📥 Import</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Shift Code Library</span>
+        <button class="btn btn-danger btn-sm" onclick="clearAllShifts()">Clear All</button>
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr><th>#</th><th>Code</th><th>Description</th><th>Start</th><th>End</th><th>Colour</th><th></th></tr></thead>
+        <tbody id="shift-tbody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <div id="pane-export" style="display:none">
+    <div class="export-hero">
+      <div style="font-size:36px;margin-bottom:10px">📊</div>
+      <div style="font-size:16px;font-weight:600;margin-bottom:8px">Export Shift Data to Excel</div>
+      <div style="font-size:13px;color:var(--text2);margin-bottom:20px;line-height:1.6">All data read live from Firebase. Choose a date range and download.</div>
+      <div class="range-row">
+        <div class="form-group" style="max-width:170px"><label class="form-label">From Date</label><input type="date" class="form-input" id="exp-from"></div>
+        <div class="form-group" style="max-width:170px"><label class="form-label">To Date</label><input type="date" class="form-input" id="exp-to"></div>
+        <div class="form-group" style="max-width:260px">
+          <label class="form-label">Format</label>
+          <select class="form-input" id="exp-format">
+            <option value="daily">Daily Rows (1 row per employee per day)</option>
+            <option value="calendar">Calendar View (dates as columns)</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+        <button class="btn btn-success" onclick="exportExcel()">⬇️ Download Excel</button>
+        <button class="btn btn-ghost" onclick="previewExport()">👁 Preview</button>
+      </div>
+    </div>
+    <div id="preview-wrap"></div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">All Registered Dates in Firebase</span></div>
+      <div class="card-body"><div id="dates-list" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+window.addEventListener('DOMContentLoaded', function () {
+
+  if (typeof firebase === 'undefined') {
+    document.getElementById('loading-text').textContent = 'Firebase failed to load. Check internet connection.';
+    document.getElementById('loading-text').style.color = '#ef4444';
+    return;
+  }
+
+  // ── FIREBASE INIT ──────────────────────────────────────────
+  var firebaseConfig = {
+    apiKey: "AIzaSyAa6NKbcE8RmPjuxW6_uTZ4Xdlyzp2mYFQ",
+    authDomain: "shift-roaster-eab52.firebaseapp.com",
+    databaseURL: "https://shift-roaster-eab52-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "shift-roaster-eab52",
+    storageBucket: "shift-roaster-eab52.firebasestorage.app",
+    messagingSenderId: "852809799396",
+    appId: "1:852809799396:web:8215c9c18688f50a3cbef1"
+  };
+  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+  var db = firebase.database();
+
+  // ── SEED DATA ──────────────────────────────────────────────
+  var SEED_EMPLOYEES = [
+    { id:'161682',    name:'MEENU SEBASTIAN', dept:'' },
+    { id:'101650',    name:'BINEESH',         dept:'' },
+    { id:'161799',    name:'ASHIK ANIL',      dept:'' },
+    { id:'161918',    name:'ANANDHU P',       dept:'' },
+    { id:'101688',    name:'ANANDHU VN',      dept:'' },
+    { id:'880030',    name:'SREEJITH',        dept:'' },
+    { id:'470502',    name:'EJU ELDHOSE',     dept:'' },
+    { id:'101699',    name:'SHIBIN MS',       dept:'' },
+    { id:'KOC101804', name:'ANANDH PB',       dept:'' }
+  ];
+  var SEED_SHIFTS = [
+    { code:'SH01',  desc:'12 AM - 8 AM',      start:'00:00', end:'08:00', color:'#6366f1' },
+    { code:'SH03',  desc:'6 AM - 3 PM',       start:'06:00', end:'15:00', color:'#f59e0b' },
+    { code:'SH04',  desc:'6:30 AM - 3:30 PM', start:'06:30', end:'15:30', color:'#fbbf24' },
+    { code:'SH07',  desc:'7 AM - 4 PM',       start:'07:00', end:'16:00', color:'#10b981' },
+    { code:'SH09',  desc:'7:30 AM - 4:30 PM', start:'07:30', end:'16:30', color:'#34d399' },
+    { code:'SH11',  desc:'8 AM - 5 PM',       start:'08:00', end:'17:00', color:'#3b82f6' },
+    { code:'SH15',  desc:'8:30 AM - 5:30 PM', start:'08:30', end:'17:30', color:'#60a5fa' },
+    { code:'SH16',  desc:'9 AM - 6 PM',       start:'09:00', end:'18:00', color:'#22d3ee' },
+    { code:'SH24',  desc:'10 AM - 6:30 PM',   start:'10:00', end:'18:30', color:'#2dd4bf' },
+    { code:'SH25',  desc:'10 AM - 7:30 PM',   start:'10:00', end:'19:30', color:'#a78bfa' },
+    { code:'SH27',  desc:'1 PM - 10 PM',      start:'13:00', end:'22:00', color:'#c084fc' },
+    { code:'SH29',  desc:'3 PM - 12 AM',      start:'15:00', end:'00:00', color:'#f472b6' },
+    { code:'SH30',  desc:'3:30 PM - 12 AM',   start:'15:30', end:'00:00', color:'#fb7185' },
+    { code:'SH38',  desc:'11 AM - 8 PM',      start:'11:00', end:'20:00', color:'#fb923c' },
+    { code:'SH39',  desc:'12 PM - 9 PM',      start:'12:00', end:'21:00', color:'#facc15' },
+    { code:'SH64',  desc:'7 PM - 7 AM',       start:'19:00', end:'07:00', color:'#818cf8' },
+    { code:'SH34',  desc:'8 PM - 8 AM',       start:'20:00', end:'08:00', color:'#94a3b8' },
+    { code:'SH68',  desc:'12 AM - 8:30 AM',   start:'00:00', end:'08:30', color:'#7c3aed' },
+    { code:'SH46',  desc:'9:30 AM - 6:30 PM', start:'09:30', end:'18:30', color:'#0ea5e9' },
+    { code:'WOFF',  desc:'Week Off',           start:'',      end:'',      color:'#ef4444' },
+    { code:'L',     desc:'Leave',              start:'',      end:'',      color:'#f97316' }
+  ];
+
+  // ── STATE ──────────────────────────────────────────────────
+  var employees  = [];
+  var shiftCodes = [];
+  var registers  = {};
+  var currentDate = new Date().toISOString().slice(0,10);
+  var pending = {};
+
+  // ── HELPERS ────────────────────────────────────────────────
+  function setSyncStatus(state, label) {
+    document.getElementById('sync-dot').className = 'sync-dot ' + state;
+    document.getElementById('sync-label').textContent = label;
+  }
+  function showToast(msg, type) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (type === 'error' ? ' error' : '');
+    setTimeout(function(){ t.className = 'toast'; }, 3000);
+  }
+  function fbSet(path, value) {
+    setSyncStatus('saving', 'Saving...');
+    return db.ref(path).set(value)
+      .then(function(){ setSyncStatus('live', 'Live'); })
+      .catch(function(e){ setSyncStatus('error', 'Error'); showToast('Error: ' + e.message, 'error'); });
+  }
+  function fbRemove(path) {
+    setSyncStatus('saving', 'Saving...');
+    return db.ref(path).remove()
+      .then(function(){ setSyncStatus('live', 'Live'); })
+      .catch(function(e){ setSyncStatus('error', 'Error'); showToast('Error: ' + e.message, 'error'); });
+  }
+  function fmtDate(d) {
+    return new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+  }
+  function updateCounts() {
+    document.getElementById('emp-count').textContent   = employees.length;
+    document.getElementById('shift-count').textContent = shiftCodes.length;
+  }
+
+  // ── TABS ───────────────────────────────────────────────────
+  window.switchTab = function(tab) {
+    ['register','employees','shifts','export'].forEach(function(t) {
+      document.getElementById('pane-'+t).style.display = (t === tab) ? '' : 'none';
+      document.getElementById('tab-'+t).classList.toggle('active', t === tab);
+    });
+    if (tab === 'register')  renderRegisterTable();
+    if (tab === 'employees') renderEmployeeTable();
+    if (tab === 'shifts')    renderShiftTable();
+    if (tab === 'export')    renderExportPane();
+  };
+
+  // ── EMPLOYEES ──────────────────────────────────────────────
+  window.addEmployee = function() {
+    var id   = document.getElementById('inp-empid').value.trim();
+    var name = document.getElementById('inp-empname').value.trim();
+    var dept = document.getElementById('inp-empdept').value.trim();
+    if (!id || !name) { showToast('ID and Name required', 'error'); return; }
+    if (employees.find(function(e){ return e.id === id; })) { showToast('ID already exists', 'error'); return; }
+    fbSet('employees/' + id, { id:id, name:name, dept:dept });
+    ['inp-empid','inp-empname','inp-empdept'].forEach(function(i){ document.getElementById(i).value = ''; });
+    showToast('Added ' + name);
+  };
+  window.bulkImportEmployees = function() {
+    var lines = document.getElementById('bulk-emp-input').value.trim().split('\n');
+    var updates = {}, added = 0;
+    lines.forEach(function(line) {
+      var p = line.split(',').map(function(s){ return s.trim(); });
+      if (p.length < 2 || !p[0] || !p[1]) return;
+      if (employees.find(function(e){ return e.id === p[0]; })) return;
+      updates['employees/' + p[0]] = { id:p[0], name:p[1], dept:p[2]||'' };
+      added++;
+    });
+    if (added) { db.ref().update(updates); document.getElementById('bulk-emp-input').value = ''; showToast('Imported ' + added + ' employees'); }
+    else showToast('Nothing to import', 'error');
+  };
+  window.deleteEmployee = function(id) {
+    if (!confirm('Remove this employee?')) return;
+    fbRemove('employees/' + id); showToast('Removed');
+  };
+  window.clearAllEmployees = function() {
+    if (!confirm('Remove ALL employees from Firebase?')) return;
+    fbRemove('employees');
+  };
+  function renderEmployeeTable() {
+    var q  = (document.getElementById('emp-search') ? document.getElementById('emp-search').value : '').toLowerCase();
+    var f  = employees.filter(function(e){ return e.name.toLowerCase().includes(q) || e.id.toLowerCase().includes(q); });
+    var tb = document.getElementById('emp-tbody');
+    if (!f.length) { tb.innerHTML = '<tr><td colspan="5"><div class="empty-state">No employees found.</div></td></tr>'; return; }
+    tb.innerHTML = f.map(function(e, i){
+      return '<tr>' +
+        '<td style="color:var(--text3);font-family:IBM Plex Mono,monospace;font-size:11px">' + (i+1) + '</td>' +
+        '<td><span class="emp-id">' + e.id + '</span></td>' +
+        '<td style="font-weight:500">' + e.name + '</td>' +
+        '<td style="color:var(--text2)">' + (e.dept||'—') + '</td>' +
+        '<td><button class="btn btn-danger" onclick="deleteEmployee(\'' + e.id + '\')">X</button></td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  // ── SHIFT CODES ────────────────────────────────────────────
+  window.addShiftCode = function() {
+    var code  = document.getElementById('inp-scode').value.trim().toUpperCase();
+    var desc  = document.getElementById('inp-sdesc').value.trim();
+    var color = document.getElementById('inp-scolor').value;
+    var start = document.getElementById('inp-sstart').value;
+    var end   = document.getElementById('inp-send').value;
+    if (!code || !desc) { showToast('Code and description required', 'error'); return; }
+    if (shiftCodes.find(function(s){ return s.code === code; })) { showToast('Code exists', 'error'); return; }
+    fbSet('shiftCodes/' + code, { code:code, desc:desc, color:color, start:start, end:end });
+    ['inp-scode','inp-sdesc','inp-sstart','inp-send'].forEach(function(i){ document.getElementById(i).value = ''; });
+    showToast('Added ' + code);
+  };
+  window.bulkImportShifts = function() {
+    var lines = document.getElementById('bulk-shift-input').value.trim().split('\n');
+    var pal = ['#3b82f6','#22d3ee','#10b981','#f59e0b','#ef4444','#a78bfa','#f472b6','#34d399'];
+    var ci = shiftCodes.length, added = 0, updates = {};
+    lines.forEach(function(line) {
+      var p = line.split(',').map(function(s){ return s.trim(); });
+      if (!p[0] || !p[1]) return;
+      var code = p[0].toUpperCase();
+      if (shiftCodes.find(function(s){ return s.code === code; })) return;
+      updates['shiftCodes/' + code] = { code:code, desc:p[1], start:p[2]||'', end:p[3]||'', color:pal[ci++ % pal.length] };
+      added++;
+    });
+    if (added) { db.ref().update(updates); document.getElementById('bulk-shift-input').value = ''; showToast('Imported ' + added + ' codes'); }
+    else showToast('Nothing to import', 'error');
+  };
+  window.deleteShiftCode = function(code) {
+    if (!confirm('Remove ' + code + '?')) return;
+    fbRemove('shiftCodes/' + code);
+  };
+  window.clearAllShifts = function() {
+    if (!confirm('Remove ALL shift codes?')) return;
+    fbRemove('shiftCodes');
+  };
+  function renderShiftTable() {
+    var tb = document.getElementById('shift-tbody');
+    if (!shiftCodes.length) { tb.innerHTML = '<tr><td colspan="7"><div class="empty-state">No shift codes.</div></td></tr>'; return; }
+    tb.innerHTML = shiftCodes.map(function(s, i){
+      return '<tr>' +
+        '<td style="color:var(--text3);font-size:11px">' + (i+1) + '</td>' +
+        '<td><span class="pill" style="background:' + s.color + '22;color:' + s.color + '">' + s.code + '</span></td>' +
+        '<td>' + s.desc + '</td>' +
+        '<td style="font-family:IBM Plex Mono,monospace;font-size:12px;color:var(--text2)">' + (s.start||'—') + '</td>' +
+        '<td style="font-family:IBM Plex Mono,monospace;font-size:12px;color:var(--text2)">' + (s.end||'—') + '</td>' +
+        '<td><div style="width:52px;height:18px;background:' + s.color + ';border-radius:3px"></div></td>' +
+        '<td><button class="btn btn-danger" onclick="deleteShiftCode(\'' + s.code + '\')">X</button></td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  // ── DAILY REGISTER ─────────────────────────────────────────
+  window.onDateChange = function() { currentDate = document.getElementById('reg-date').value; pending = {}; renderRegisterTable(); };
+  window.changeDay = function(d) {
+    var dt = new Date(currentDate); dt.setDate(dt.getDate() + d);
+    currentDate = dt.toISOString().slice(0,10);
+    document.getElementById('reg-date').value = currentDate;
+    pending = {}; renderRegisterTable();
+  };
+  window.goToday = function() {
+    currentDate = new Date().toISOString().slice(0,10);
+    document.getElementById('reg-date').value = currentDate;
+    pending = {}; renderRegisterTable();
+  };
+  function countAssigned() {
+    var day = registers[currentDate] || {};
+    return employees.filter(function(e){
+      var v = pending[e.id] !== undefined ? pending[e.id] : (day[e.id] || '');
+      return v !== '';
+    }).length;
+  }
+  function renderRegisterTable() {
+    var wrap = document.getElementById('register-table-wrap');
+    if (!employees.length)  { wrap.innerHTML = '<div class="empty-state">Loading employees...</div>'; return; }
+    if (!shiftCodes.length) { wrap.innerHTML = '<div class="empty-state">Loading shift codes...</div>'; return; }
+    var day  = registers[currentDate] || {};
+    document.getElementById('assigned-count').textContent = countAssigned() + ' / ' + employees.length + ' assigned';
+    var opts = shiftCodes.map(function(s){ return '<option value="' + s.code + '">' + s.code + ' - ' + s.desc + '</option>'; }).join('');
+    var rows = employees.map(function(e, i) {
+      var val = pending[e.id] !== undefined ? pending[e.id] : (day[e.id] || '');
+      var sc  = shiftCodes.find(function(s){ return s.code === val; });
+      var bdr = sc ? 'border-color:' + sc.color + '88' : '';
+      var clr = sc ? 'color:' + sc.color : '';
+      var timing = sc
+        ? '<span class="pill" style="background:' + sc.color + '22;color:' + sc.color + '">' + sc.code + '</span> ' +
+          '<span style="font-size:12px;color:var(--text2)">' + (sc.start && sc.end ? sc.start + ' - ' + sc.end : sc.desc) + '</span>'
+        : '<span style="color:var(--text3)">—</span>';
+      var selOpts = '<option value="">— Unassigned —</option>' + opts.replace('value="' + val + '"', 'value="' + val + '" selected');
+      return '<tr>' +
+        '<td style="color:var(--text3);font-size:11px">' + (i+1) + '</td>' +
+        '<td><span class="emp-id">' + e.id + '</span></td>' +
+        '<td style="font-weight:500;white-space:nowrap">' + e.name + '</td>' +
+        '<td><select class="shift-sel" id="sel-' + e.id + '" onchange="setShift(\'' + e.id + '\',this.value)" style="' + bdr + ';' + clr + '">' + selOpts + '</select></td>' +
+        '<td>' + timing + '</td>' +
+        '</tr>';
+    }).join('');
+    wrap.innerHTML = '<div class="card" style="margin-bottom:0">' +
+      '<div class="card-header">' +
+      '<span class="card-title">' + fmtDate(currentDate) + '</span>' +
+      '<div style="display:flex;gap:8px">' +
+      '<button class="btn btn-ghost btn-sm" onclick="fillAll()">Fill All</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="clearDayUI()">Clear</button>' +
+      '</div></div>' +
+      '<div class="table-wrap"><table>' +
+      '<thead><tr><th>#</th><th>Emp ID</th><th>Name</th><th>Shift</th><th>Timing</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody>' +
+      '</table></div></div>';
+  }
+  window.setShift = function(empId, code) {
+    pending[empId] = code;
+    var sc  = shiftCodes.find(function(s){ return s.code === code; });
+    var sel = document.getElementById('sel-' + empId);
+    if (sel) { sel.style.borderColor = sc ? sc.color + '88' : ''; sel.style.color = sc ? sc.color : ''; }
+    document.getElementById('assigned-count').textContent = countAssigned() + ' / ' + employees.length + ' assigned';
+  };
+  window.fillAll = function() {
+    if (!shiftCodes.length) return;
+    var code = prompt('Shift code for ALL employees:\nAvailable: ' + shiftCodes.map(function(s){ return s.code; }).join(', '));
+    if (!code) return;
+    var sc = shiftCodes.find(function(s){ return s.code === code.toUpperCase(); });
+    if (!sc) { showToast('Code not found', 'error'); return; }
+    employees.forEach(function(e){ pending[e.id] = sc.code; });
+    renderRegisterTable(); showToast('All set to ' + sc.code);
+  };
+  window.clearDayUI = function() { employees.forEach(function(e){ pending[e.id] = ''; }); renderRegisterTable(); };
+  window.saveRegister = function() {
+    var existing = registers[currentDate] || {};
+    var merged   = Object.assign({}, existing, pending);
+    Object.keys(merged).forEach(function(k){ if (!merged[k]) delete merged[k]; });
+    if (Object.keys(merged).length === 0) fbRemove('registers/' + currentDate);
+    else fbSet('registers/' + currentDate, merged);
+    pending = {};
+    showToast('Saved - ' + fmtDate(currentDate));
+  };
+
+  // ── EXPORT ─────────────────────────────────────────────────
+  function renderExportPane() {
+    var dates = Object.keys(registers).sort();
+    var dl = document.getElementById('dates-list');
+    if (!dates.length) { dl.innerHTML = '<span style="color:var(--text3)">No data yet.</span>'; return; }
+    dl.innerHTML = dates.map(function(d){
+      return '<span onclick="jumpToDate(\'' + d + '\')" style="background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:4px 10px;font-family:IBM Plex Mono,monospace;font-size:12px;cursor:pointer">' + d + '</span>';
+    }).join('');
+    if (!document.getElementById('exp-from').value) {
+      document.getElementById('exp-from').value = dates[0];
+      document.getElementById('exp-to').value   = dates[dates.length-1];
+    }
+  }
+  window.jumpToDate = function(d) { currentDate = d; pending = {}; window.switchTab('register'); };
+  function buildDailyRows(from, to) {
+    var rows = [];
+    Object.keys(registers).filter(function(d){ return d >= from && d <= to; }).sort().forEach(function(date) {
+      employees.forEach(function(emp) {
+        var code = (registers[date] || {})[emp.id] || '';
+        var sc   = shiftCodes.find(function(s){ return s.code === code; });
+        rows.push({
+          'Date': date,
+          'Day': new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { weekday:'long' }),
+          'Employee ID': emp.id, 'Employee Name': emp.name, 'Department': emp.dept||'',
+          'Shift Code': code, 'Shift Description': sc ? sc.desc : '',
+          'Start Time': sc ? sc.start : '', 'End Time': sc ? sc.end : ''
+        });
+      });
+    });
+    return rows;
+  }
+  function buildCalendarRows(from, to) {
+    var dates = Object.keys(registers).filter(function(d){ return d >= from && d <= to; }).sort();
+    return employees.map(function(emp) {
+      var row = { 'Employee ID': emp.id, 'Employee Name': emp.name, 'Department': emp.dept||'' };
+      dates.forEach(function(d){ row[d] = (registers[d] || {})[emp.id] || ''; });
+      return row;
+    });
+  }
+  window.exportExcel = function() {
+    var from = document.getElementById('exp-from').value;
+    var to   = document.getElementById('exp-to').value;
+    if (!from || !to) { showToast('Select a date range', 'error'); return; }
+    var fmt  = document.getElementById('exp-format').value;
+    var rows = fmt === 'calendar' ? buildCalendarRows(from, to) : buildDailyRows(from, to);
+    if (!rows.length) { showToast('No data in range', 'error'); return; }
+    var wb = XLSX.utils.book_new();
+    var ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = Object.keys(rows[0]).map(function(c){ return { wch: Math.max(c.length+2, 14) }; });
+    XLSX.utils.book_append_sheet(wb, ws, 'Shift Data');
+    if (fmt === 'daily') {
+      employees.forEach(function(emp) {
+        var er = rows.filter(function(r){ return r['Employee ID'] === emp.id; });
+        if (!er.length) return;
+        var ews = XLSX.utils.json_to_sheet(er);
+        ews['!cols'] = Object.keys(er[0]).map(function(c){ return { wch: Math.max(c.length+2, 14) }; });
+        XLSX.utils.book_append_sheet(wb, ews, emp.name.slice(0,28));
+      });
+    }
+    if (shiftCodes.length) {
+      var lr  = shiftCodes.map(function(s){ return { 'Code':s.code, 'Description':s.desc, 'Start Time':s.start, 'End Time':s.end }; });
+      var lws = XLSX.utils.json_to_sheet(lr);
+      lws['!cols'] = [{wch:8},{wch:28},{wch:12},{wch:12}];
+      XLSX.utils.book_append_sheet(wb, lws, 'Shift Codes');
+    }
+    XLSX.writeFile(wb, 'ShiftRegister_' + from + '_to_' + to + '.xlsx');
+    showToast('Excel downloaded!');
+  };
+  window.previewExport = function() {
+    var from = document.getElementById('exp-from').value;
+    var to   = document.getElementById('exp-to').value;
+    if (!from || !to) { showToast('Select a date range', 'error'); return; }
+    var fmt  = document.getElementById('exp-format').value;
+    var rows = fmt === 'calendar' ? buildCalendarRows(from, to) : buildDailyRows(from, to);
+    var pw   = document.getElementById('preview-wrap');
+    if (!rows.length) { pw.innerHTML = '<p style="color:var(--text3);text-align:center;padding:20px">No data.</p>'; return; }
+    var cols = Object.keys(rows[0]), prev = rows.slice(0,15);
+    pw.innerHTML = '<div class="card" style="margin-bottom:0">' +
+      '<div class="card-header"><span class="card-title">Preview - ' + prev.length + ' of ' + rows.length + ' rows</span></div>' +
+      '<div class="table-wrap"><table>' +
+      '<thead><tr>' + cols.map(function(c){ return '<th>' + c + '</th>'; }).join('') + '</tr></thead>' +
+      '<tbody>' + prev.map(function(r){ return '<tr>' + cols.map(function(c){ return '<td>' + (r[c] != null ? r[c] : '') + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody></table></div></div>';
+  };
+
+  // ── LIVE LISTENERS ─────────────────────────────────────────
+  db.ref('employees').on('value', function(snap) {
+    var val = snap.val();
+    employees = val ? Object.values(val) : [];
+    updateCounts();
+    if (document.getElementById('pane-employees').style.display !== 'none') renderEmployeeTable();
+    renderRegisterTable();
+  });
+  db.ref('shiftCodes').on('value', function(snap) {
+    var val = snap.val();
+    shiftCodes = val ? Object.values(val) : [];
+    updateCounts();
+    if (document.getElementById('pane-shifts').style.display !== 'none') renderShiftTable();
+    renderRegisterTable();
+  });
+  db.ref('registers').on('value', function(snap) {
+    registers = snap.val() || {};
+    renderRegisterTable();
+    if (document.getElementById('pane-export').style.display !== 'none') renderExportPane();
+  });
+  db.ref('.info/connected').on('value', function(snap) {
+    if (snap.val()) setSyncStatus('live', 'Live');
+    else setSyncStatus('error', 'Offline');
+  });
+
+  // ── SEED FIRST RUN ─────────────────────────────────────────
+  Promise.all([
+    db.ref('employees').once('value'),
+    db.ref('shiftCodes').once('value')
+  ]).then(function(snaps) {
+    if (!snaps[0].val()) {
+      var obj = {};
+      SEED_EMPLOYEES.forEach(function(e){ obj[e.id] = e; });
+      db.ref('employees').set(obj);
+    }
+    if (!snaps[1].val()) {
+      var obj2 = {};
+      SEED_SHIFTS.forEach(function(s){ obj2[s.code] = s; });
+      db.ref('shiftCodes').set(obj2);
+    }
+    document.getElementById('loading-overlay').style.display = 'none';
+    document.getElementById('hdr-date').textContent = new Date().toLocaleDateString('en-GB', { weekday:'short', day:'2-digit', month:'short', year:'numeric' });
+    document.getElementById('reg-date').value = currentDate;
+  }).catch(function(e) {
+    document.getElementById('loading-text').textContent = 'Connection failed: ' + e.message;
+    document.getElementById('loading-text').style.color = '#ef4444';
+  });
+
+}); // end DOMContentLoaded
+</script>
+</body>
+</html>
